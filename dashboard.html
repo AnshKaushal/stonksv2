@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StonksV2 — Dashboard</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --surface2: #1a1a1a;
+    --border: #2a2a2a;
+    --text: #efefef;
+    --text2: #888888;
+    --green: #22c55e;
+    --red: #ef4444;
+    --orange: #f59e0b;
+    --blue: #3d7eff;
+    --purple: #a855f7;
+    --cyan: #06b6d4;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg); color: var(--text); padding: 24px; font-size: 14px;
+  }
+  h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.3px; }
+  h1 small { font-size: 13px; color: var(--text2); font-weight: 400; margin-left: 12px; }
+  h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; color: var(--text); }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  .meta { color: var(--text2); font-size: 13px; }
+  .loading { text-align: center; padding: 80px 20px; color: var(--text2); font-size: 15px; }
+  .loading .spinner { display: inline-block; width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 16px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Summary cards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 28px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px; position: relative; overflow: hidden;
+  }
+  .card .label { font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .card .value { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+  .card .sub { font-size: 12px; color: var(--text2); margin-top: 4px; }
+  .card .icon { position: absolute; right: 16px; top: 16px; font-size: 22px; opacity: 0.15; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; background: var(--surface); border-radius: 10px; padding: 4px; border: 1px solid var(--border); }
+  .tab { padding: 8px 18px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text2); border: none; background: transparent; transition: all 0.15s; }
+  .tab:hover { color: var(--text); background: var(--surface2); }
+  .tab.active { background: var(--border); color: var(--text); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Filters */
+  .filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filters input, .filters select {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 12px; color: var(--text); font-size: 13px; outline: none;
+  }
+  .filters input::placeholder { color: var(--text2); }
+  .filters input:focus, .filters select:focus { border-color: var(--blue); }
+  .filters select { cursor: pointer; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 10px 14px; font-weight: 600; color: var(--text2); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; background: var(--surface); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+  tr.clickable { cursor: pointer; }
+
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  }
+  .tag-green { background: rgba(34,197,94,0.15); color: var(--green); }
+  .tag-red { background: rgba(239,68,68,0.15); color: var(--red); }
+  .tag-orange { background: rgba(245,158,11,0.15); color: var(--orange); }
+  .tag-blue { background: rgba(59,130,246,0.15); color: var(--blue); }
+  .tag-purple { background: rgba(168,85,247,0.15); color: var(--purple); }
+  .tag-cyan { background: rgba(6,182,212,0.15); color: var(--cyan); }
+
+  .bar-bg { width: 100%; height: 4px; border-radius: 4px; background: var(--border); overflow: hidden; min-width: 60px; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
+
+  /* Detail panel */
+  .detail-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    z-index: 100; backdrop-filter: blur(4px);
+  }
+  .detail-overlay.open { display: block; }
+  .detail-panel {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 90vw);
+    background: var(--surface); border-left: 1px solid var(--border);
+    z-index: 101; overflow-y: auto; padding: 28px; transform: translateX(100%);
+    transition: transform 0.25s ease;
+  }
+  .detail-panel.open { transform: translateX(0); }
+  .detail-panel .close {
+    position: sticky; top: 0; float: right; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; color: var(--text2); font-size: 16px;
+  }
+  .detail-panel .close:hover { color: var(--text); }
+  .detail-symbol { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  .detail-exchange { font-size: 12px; color: var(--text2); margin-bottom: 20px; }
+
+  .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+  .detail-stat { background: var(--surface2); border-radius: 8px; padding: 12px 14px; }
+  .detail-stat .stat-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+  .detail-stat .stat-value { font-size: 16px; font-weight: 600; }
+
+  .section-title { font-size: 14px; font-weight: 600; margin: 20px 0 10px; color: var(--text); }
+  .indicator-group { margin-bottom: 12px; }
+  .indicator-group h4 { font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .indicator-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .indicator-item { display: flex; justify-content: space-between; padding: 3px 0; font-size: 12px; }
+  .indicator-item .k { color: var(--text2); }
+  .indicator-item .v { font-weight: 500; }
+
+  .pattern-tag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 600; margin: 1px; }
+  .zone-item { font-size: 12px; padding: 2px 0; }
+
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+
+  .no-data { color: var(--text2); font-size: 13px; padding: 20px 0; text-align: center; }
+
+  /* Moves inside table */
+  .moves-list { display: flex; flex-direction: column; gap: 3px; }
+  .move-item { font-size: 12px; display: flex; gap: 8px; align-items: center; }
+
+  /* Opportunity Cards */
+  .opp-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 20px; margin-bottom: 16px; cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .opp-card:hover { border-color: var(--blue); box-shadow: 0 0 0 1px rgba(59,130,246,0.2); }
+  .opp-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .opp-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .opp-rank { font-size: 13px; font-weight: 700; color: var(--text2); min-width: 24px; }
+  .opp-verdict { font-size: 13px; font-weight: 700; letter-spacing: 0.3px; }
+  .opp-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-bottom: 14px; }
+  .opp-metric { display: flex; flex-direction: column; background: var(--surface2); border-radius: 8px; padding: 8px 10px; }
+  .opp-ml { font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.4px; }
+  .opp-mv { font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .opp-section { margin-bottom: 14px; }
+  .opp-section-title { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; font-weight: 600; }
+  .opp-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+  .opp-compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 3px; }
+  .opp-citem { display: flex; flex-direction: column; background: var(--surface2); border-radius: 6px; padding: 5px 8px; }
+  .opp-citem .opp-mv { font-size: 12px; }
+  .opp-footer { display: flex; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 10px; margin-top: 4px; }
+  .pattern-tag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 600; margin: 1px; }
+
+  @media (max-width: 640px) {
+    body { padding: 12px; }
+    .cards { grid-template-columns: 1fr 1fr; }
+    .detail-panel { width: 100vw; }
+    .detail-grid { grid-template-columns: 1fr; }
+    .indicator-grid { grid-template-columns: 1fr; }
+    .opp-metrics { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>StonksV2 <small>NSE/BSE Stock Scanner</small></h1>
+    <div class="meta" id="metaInfo">Loading...</div>
+  </div>
+</div>
+
+<div id="loading" class="loading">
+  <div class="spinner"></div>
+  <div>Loading dashboard data...</div>
+</div>
+
+<div id="content" style="display:none">
+  <div class="cards" id="summaryCards"></div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-tab="tab-opportunities">Opportunities</button>
+    <button class="tab" data-tab="tab-drawdown">Drawdown</button>
+    <button class="tab" data-tab="tab-moves">Moves</button>
+    <button class="tab" data-tab="tab-indicators">Indicators</button>
+  </div>
+
+  <div id="tab-opportunities" class="tab-content active"></div>
+  <div id="tab-drawdown" class="tab-content"></div>
+  <div id="tab-moves" class="tab-content"></div>
+  <div id="tab-indicators" class="tab-content"></div>
+</div>
+
+<!-- Detail panel -->
+<div class="detail-overlay" id="detailOverlay"></div>
+<div class="detail-panel" id="detailPanel">
+  <button class="close" id="detailClose">&times;</button>
+  <div id="detailContent"></div>
+</div>
+
+<script>
+const DATA_DIR = 'data';
+
+let state = { dashboard: null, moves: null, drawdown: null, opportunities: null, indicators: null };
+
+async function loadAll() {
+  try {
+    const [dashboard, moves, drawdown, opportunities, indicators] = await Promise.all([
+      fetchJSON('dashboard.json'),
+      fetchJSON('moves.json'),
+      fetchJSON('drawdown.json'),
+      fetchJSON('opportunities.json'),
+      fetchJSON('indicators.json'),
+    ]);
+    state = { dashboard, moves, drawdown, opportunities, indicators };
+    render();
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('content').style.display = 'block';
+  } catch (e) {
+    document.getElementById('loading').innerHTML = `<div style="color:var(--red)">Error loading data: ${e.message}</div>`;
+  }
+}
+
+function fetchJSON(name) {
+  return fetch(`${DATA_DIR}/${name}`).then(r => { if (!r.ok) throw new Error(`Failed to load ${name}`); return r.json(); });
+}
+
+function render() {
+  renderMeta();
+  renderSummaryCards();
+  renderOpportunities();
+  renderDrawdown();
+  renderMoves();
+  renderIndicators();
+  setupTabs();
+  setupDetailPanel();
+}
+
+function renderMeta() {
+  const m = state.dashboard?.metadata;
+  if (m) document.getElementById('metaInfo').textContent = `Last updated ${m.last_updated?.slice(0,19).replace('T',' ')} UTC · ${m.total_stocks} stocks tracked`;
+}
+
+function renderSummaryCards() {
+  const m = state.dashboard?.metadata;
+  if (!m) return;
+  document.getElementById('summaryCards').innerHTML = `
+    <div class="card"><div class="label">Stocks Tracked</div><div class="value" style="color:var(--blue)">${m.total_stocks}</div><div class="sub">NSE + BSE</div><div class="icon">📊</div></div>
+    <div class="card"><div class="label">In Drawdown</div><div class="value" style="color:var(--orange)">${m.stocks_in_drawdown_range}</div><div class="sub">${Math.round(m.stocks_in_drawdown_range/m.total_stocks*100)}% of universe</div><div class="icon">📉</div></div>
+    <div class="card"><div class="label">With Recent Moves</div><div class="value" style="color:var(--green)">${m.stocks_with_moves}</div><div class="sub">20-50% rally detected</div><div class="icon">📈</div></div>
+    <div class="card"><div class="label">Opportunities</div><div class="value" style="color:var(--purple)">${m.opportunities_count}</div><div class="sub">Top ranked setups</div><div class="icon">🎯</div></div>
+    <div class="card"><div class="label">Indicator Snapshots</div><div class="value" style="color:var(--cyan)">${m.total_indicator_snapshots}</div><div class="sub">Across all timeframes</div><div class="icon">🔍</div></div>
+  `;
+}
+
+function exTag(sym) {
+  const isBse = sym.includes('.BO');
+  return `<span class="tag ${isBse ? 'tag-red' : 'tag-blue'}" style="margin-left:6px">${isBse ? 'BSE' : 'NSE'}</span>`;
+}
+
+function idxTag(sym) {
+  const idx = getIndex(sym);
+  const cls = idx === 'NIFTY 50' ? 'tag-green' : idx === 'NIFTY Next 50' ? 'tag-cyan' : idx === 'NIFTY Midcap 100' ? 'tag-orange' : idx === 'NIFTY Smallcap 250' ? 'tag-purple' : 'tag-blue';
+  return `<span class="tag ${cls}" style="margin-left:4px;font-size:10px">${idx}</span>`;
+}
+
+function getIndex(sym) {
+  const base = sym.replace('.NS','').replace('.BO','');
+  const s = state.dashboard?.stocks?.[sym];
+  return s?.index || 'NIFTY 500';
+}
+
+function renderOpportunities() {
+  const opps = state.opportunities || [];
+  const el = document.getElementById('tab-opportunities');
+  if (!opps.length) { el.innerHTML = '<div class="no-data">No opportunities found.</div>'; return; }
+
+  window._oppData = opps;
+  renderOppCards(opps);
+  el.innerHTML = `
+    <div class="filters">
+      <input type="text" id="oppSearch" placeholder="Search symbol..." oninput="filterOpportunities()">
+      <select id="oppSort" onchange="filterOpportunities()">
+        <option value="score_desc">Indicator Score ↓</option>
+        <option value="score_asc">Indicator Score ↑</option>
+        <option value="drawdown_desc">Drawdown ↓</option>
+        <option value="drawdown_asc">Drawdown ↑</option>
+        <option value="target_desc">Target Return ↓</option>
+      </select>
+      <select id="oppIndex" onchange="filterOpportunities()">
+        <option value="">All Indices</option>
+        <option value="NIFTY 50">NIFTY 50</option>
+        <option value="NIFTY Next 50">NIFTY Next 50</option>
+        <option value="NIFTY Midcap 100">NIFTY Midcap 100</option>
+        <option value="NIFTY 500">NIFTY 500</option>
+      </select>
+    </div>
+    <div id="oppCards"></div>`;
+}
+
+function filterOpportunities() {
+  const q = (document.getElementById('oppSearch')?.value || '').toLowerCase();
+  const sort = document.getElementById('oppSort')?.value || 'target_desc';
+  const idxFilter = document.getElementById('oppIndex')?.value || '';
+  let filtered = window._oppData.filter(o => {
+    if (!o.symbol.toLowerCase().includes(q)) return false;
+    if (idxFilter && getIndex(o.symbol) !== idxFilter) return false;
+    return true;
+  });
+  const sorts = {
+    score_desc: (a,b) => (b.indicator_score||0) - (a.indicator_score||0),
+    score_asc: (a,b) => (a.indicator_score||0) - (b.indicator_score||0),
+    drawdown_desc: (a,b) => b.drawdown_pct - a.drawdown_pct,
+    drawdown_asc: (a,b) => a.drawdown_pct - b.drawdown_pct,
+    target_desc: (a,b) => b.target_return_estimate - a.target_return_estimate,
+  };
+  filtered.sort(sorts[sort] || sorts.target_desc);
+  renderOppCards(filtered);
+}
+
+function renderOppCards(opps) {
+  const container = document.getElementById('oppCards');
+  if (!container) return;
+  container.innerHTML = opps.map((o, i) => buildOppCard(o, i)).join('');
+}
+
+function buildOppCard(o, rank) {
+  const tf = o.historical_indicator_profile?.timeframes?.['1d'] || {};
+  const std = tf.standard || {};
+  const pa = tf.price_action || {};
+  const vcp = tf.vcp || {};
+  const cs = tf.candlestick || {};
+  const smc = tf.smc || {};
+  const sd = tf.supply_demand || {};
+  const gann = tf.gann || {};
+
+  const rsi = std.rsi_14;
+  const macdCross = std.macd_cross || 'none';
+  const emaCross = pa.ema_cross || 'none';
+  const ichimoku = std.ichimoku_signal || 'none';
+
+  const rsiLabel = rsi != null
+    ? `<span class="tag ${rsi < 35 ? 'tag-green' : rsi > 65 ? 'tag-red' : 'tag-orange'}">RSI ${rsi.toFixed(1)}</span>`
+    : '';
+  const macdLabel = `<span class="tag ${macdCross === 'bullish' ? 'tag-green' : macdCross === 'bearish' ? 'tag-red' : 'tag-orange'}">MACD ${macdCross}</span>`;
+  const emaLabel = `<span class="tag ${emaCross === 'golden_cross' ? 'tag-green' : emaCross === 'death_cross' ? 'tag-red' : 'tag-orange'}">EMA ${emaCross}</span>`;
+  const ichiLabel = `<span class="tag ${ichimoku === 'bullish' ? 'tag-green' : ichimoku === 'bearish' ? 'tag-red' : 'tag-orange'}">Ichimoku ${ichimoku}</span>`;
+
+  const biasLabel = cs.bias
+    ? `<span class="tag ${cs.bias === 'bullish' ? 'tag-green' : cs.bias === 'bearish' ? 'tag-red' : 'tag-orange'}">Candle Bias: ${cs.bias}</span>`
+    : '';
+
+  const vcpStage = vcp.vcp_stage
+    ? `<span class="tag ${vcp.vcp_stage === 'late' ? 'tag-green' : vcp.vcp_stage === 'early' ? 'tag-orange' : 'tag-blue'}">VCP: ${vcp.vcp_stage}</span>`
+    : '';
+
+  const obvTrend = std.obv_trend
+    ? `<span class="tag ${std.obv_trend === 'rising' ? 'tag-green' : std.obv_trend === 'falling' ? 'tag-red' : 'tag-orange'}">OBV ${std.obv_trend}</span>`
+    : '';
+
+  const macdHistTurn = std.macd_histogram_turn
+    ? `<span class="tag ${std.macd_histogram_turn === 'bullish' ? 'tag-green' : std.macd_histogram_turn === 'bearish' ? 'tag-red' : 'tag-orange'}">Hist ${std.macd_histogram_turn}</span>`
+    : '';
+
+  const recentPatterns = (cs.patterns_found || []).slice(-2).flatMap(d =>
+    (d.patterns || []).map(p => ({ date: d.date, ...p }))
+  ).slice(0, 4);
+
+  const histReturn = o.historical_return || 0;
+  const histDays = o.historical_holding_days || 0;
+  const indicatorScore = o.indicator_score || 0;
+
+  const scoreColor = indicatorScore >= 40 ? 'var(--green)' : indicatorScore >= 20 ? 'var(--orange)' : 'var(--red)';
+  const scoreLabel = indicatorScore >= 40 ? 'STRONG' : indicatorScore >= 20 ? 'MODERATE' : 'WEAK';
+
+  const details = o.indicator_details || [];
+
+  return `<div class="opp-card" onclick="openDetail('${o.symbol}', 'opportunity')">
+    <div class="opp-header">
+      <div class="opp-title">
+        <span class="opp-rank">#${rank + 1}</span>
+        <strong>${o.symbol.replace('.NS','').replace('.BO','')}</strong>
+        ${exTag(o.symbol)}${idxTag(o.symbol)}
+      </div>
+      <div class="opp-verdict" style="color:${scoreColor}">${scoreLabel} ${indicatorScore}</div>
+    </div>
+
+    <div class="opp-metrics">
+      <div class="opp-metric"><span class="opp-ml">Price</span><span class="opp-mv">₹${o.current_price.toFixed(2)}</span></div>
+      <div class="opp-metric"><span class="opp-ml">ATH</span><span class="opp-mv">₹${o.all_time_high.toFixed(2)}</span></div>
+      <div class="opp-metric"><span class="opp-ml">Drawdown</span><span class="opp-mv" style="color:var(--red)">-${o.drawdown_pct.toFixed(1)}%</span></div>
+      <div class="opp-metric"><span class="opp-ml">Score</span><span class="opp-mv" style="color:${scoreColor}">${indicatorScore}</span></div>
+      <div class="opp-metric"><span class="opp-ml">Target ↑</span><span class="opp-mv" style="color:var(--green)">+${o.target_return_estimate.toFixed(1)}%</span></div>
+      <div class="opp-metric"><span class="opp-ml">Target Price</span><span class="opp-mv">₹${o.estimated_target_price.toFixed(2)}</span></div>
+      <div class="opp-metric"><span class="opp-ml">Hist Return</span><span class="opp-mv" style="color:var(--green)">+${histReturn.toFixed(1)}%</span></div>
+      <div class="opp-metric"><span class="opp-ml">Hist Holding</span><span class="opp-mv">${histDays}d</span></div>
+    </div>
+
+    <div class="opp-section">
+      <div class="opp-section-title">Technicals</div>
+      <div class="opp-badges">
+        ${rsiLabel} ${macdLabel} ${emaLabel} ${ichiLabel} ${biasLabel} ${vcpStage} ${obvTrend} ${macdHistTurn}
+      </div>
+      <div class="opp-compare-grid">
+        <div class="opp-citem"><span class="opp-ml">MACD Line</span><span class="opp-mv">${std.macd_line != null ? std.macd_line.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Signal</span><span class="opp-mv">${std.macd_signal != null ? std.macd_signal.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Histogram</span><span class="opp-mv">${std.macd_histogram != null ? std.macd_histogram.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">BB Width</span><span class="opp-mv">${std.bb_width != null ? std.bb_width.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">BB Position</span><span class="opp-mv">${std.bb_position != null ? std.bb_position.toFixed(1) + '%' : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">ATR(14)</span><span class="opp-mv">${std.atr_14 != null ? '₹' + std.atr_14.toFixed(2) : '—'}</span></div>
+      </div>
+    </div>
+
+    <div class="opp-section">
+      <div class="opp-section-title">Price Action</div>
+      <div class="opp-compare-grid">
+        <div class="opp-citem"><span class="opp-ml">Trend 20d</span><span class="opp-mv" style="color:${pa.trend_slope_20 > 0 ? 'var(--green)' : 'var(--red)'}">${pa.trend_slope_20 != null ? pa.trend_slope_20.toFixed(3) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Trend 50d</span><span class="opp-mv" style="color:${pa.trend_slope_50 > 0 ? 'var(--green)' : 'var(--red)'}">${pa.trend_slope_50 != null ? pa.trend_slope_50.toFixed(3) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Range 20d</span><span class="opp-mv">${pa.range_20d != null ? pa.range_20d.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Range Exp.</span><span class="opp-mv">${pa.range_expansion != null ? pa.range_expansion.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Support</span><span class="opp-mv">${pa.nearest_support ? '₹' + pa.nearest_support.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Resistance</span><span class="opp-mv">${pa.nearest_resistance ? '₹' + pa.nearest_resistance.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">EMA20</span><span class="opp-mv" style="color:${pa.above_ema_20 ? 'var(--green)' : 'var(--red)'}">${pa.above_ema_20 ? 'Above ✓' : 'Below ✗'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">EMA50</span><span class="opp-mv" style="color:${pa.above_ema_50 ? 'var(--green)' : 'var(--red)'}">${pa.above_ema_50 ? 'Above ✓' : 'Below ✗'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Breakout 20d</span><span class="opp-mv">${pa.breakout_20d_high ? '✓' : '✗'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Breakdown 20d</span><span class="opp-mv">${pa.breakdown_20d_low ? '✓' : '✗'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Vol Spike</span><span class="opp-mv">${pa.volume_spike != null ? pa.volume_spike.toFixed(2) : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">EMA20 Slope</span><span class="opp-mv" style="color:${pa.ema_20_slope > 0 ? 'var(--green)' : 'var(--red)'}">${pa.ema_20_slope != null ? pa.ema_20_slope.toFixed(3) : '—'}</span></div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      ${vcp.contraction_count != null ? `<div class="opp-section">
+        <div class="opp-section-title">VCP Analysis</div>
+        <div class="opp-compare-grid">
+          <div class="opp-citem"><span class="opp-ml">Contractions</span><span class="opp-mv">${vcp.contraction_count}</span></div>
+          <div class="opp-citem"><span class="opp-ml">Width ↓</span><span class="opp-mv">${vcp.width_reduction_pct != null ? vcp.width_reduction_pct.toFixed(1) + '%' : '—'}</span></div>
+          <div class="opp-citem"><span class="opp-ml">Vol Compress.</span><span class="opp-mv">${vcp.volatility_compression_ratio != null ? vcp.volatility_compression_ratio.toFixed(3) : '—'}</span></div>
+          <div class="opp-citem"><span class="opp-ml">Tightness</span><span class="opp-mv">${vcp.tightness_ratio != null ? vcp.tightness_ratio.toFixed(3) : '—'}</span></div>
+          <div class="opp-citem"><span class="opp-ml">Pivot Dist</span><span class="opp-mv">${vcp.pivot_distance_pct != null ? vcp.pivot_distance_pct.toFixed(1) + '%' : '—'}</span></div>
+        </div>
+      </div>` : ''}
+
+      ${sd.demand_zones?.length > 0 || sd.supply_zones?.length > 0 ? `<div class="opp-section">
+        <div class="opp-section-title">Supply & Demand</div>
+        <div class="opp-compare-grid">
+          <div class="opp-citem"><span class="opp-ml">Demand Zones</span><span class="opp-mv">${(sd.demand_zones||[]).length}</span></div>
+          <div class="opp-citem"><span class="opp-ml">Supply Zones</span><span class="opp-mv">${(sd.supply_zones||[]).length}</span></div>
+          <div class="opp-citem"><span class="opp-ml">CVD</span><span class="opp-mv" style="color:${(sd.cvd||0) > 0 ? 'var(--green)' : 'var(--red)'}">${sd.cvd != null ? (sd.cvd/10000000).toFixed(1)+'Cr' : '—'}</span></div>
+          <div class="opp-citem"><span class="opp-ml">CVD Trend</span><span class="opp-mv" style="color:${sd.cvd_trend === 'rising' ? 'var(--green)' : 'var(--red)'}">${sd.cvd_trend || '—'}</span></div>
+          <div class="opp-citem"><span class="opp-ml">Buy/Sell 5d</span><span class="opp-mv">${sd.buy_sell_ratio_5d != null ? sd.buy_sell_ratio_5d.toFixed(2) : '—'}</span></div>
+        </div>
+      </div>` : ''}
+    </div>
+
+    ${smc.order_blocks?.length > 0 ? `<div class="opp-section">
+      <div class="opp-section-title">SMC</div>
+      <div class="opp-compare-grid">
+        <div class="opp-citem"><span class="opp-ml">Order Blocks</span><span class="opp-mv">${(smc.order_blocks||[]).length}</span></div>
+        <div class="opp-citem"><span class="opp-ml">FVG</span><span class="opp-mv">${(smc.fair_value_gaps||[]).length}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Liq Sweep Hi</span><span class="opp-mv">${smc.liquidity_sweep_high != null ? smc.liquidity_sweep_high.toFixed(1)+'%' : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Liq Sweep Low</span><span class="opp-mv">${smc.liquidity_sweep_low != null ? smc.liquidity_sweep_low.toFixed(1)+'%' : '—'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Swept High</span><span class="opp-mv">${smc.swept_high ? '✓' : '✗'}</span></div>
+        <div class="opp-citem"><span class="opp-ml">Swept Low</span><span class="opp-mv">${smc.swept_low ? '✓' : '✗'}</span></div>
+      </div>
+    </div>` : ''}
+
+    ${recentPatterns.length ? `<div class="opp-section">
+      <div class="opp-section-title">Recent Candlestick Patterns</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px">
+        ${recentPatterns.map(p => `<span class="pattern-tag tag-${p.direction === 'bullish' ? 'green' : p.direction === 'bearish' ? 'red' : 'orange'}">${p.pattern} (${p.date})</span>`).join('')}
+      </div>
+    </div>` : ''}
+
+    <div class="opp-section">
+      <div class="opp-section-title">Key Signals</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.8">
+        ${details.length ? details.map(d => `→ ${d}`).join('<br>') : 'No strong signals detected.'}
+        <br>→ Indicator score: <strong style="color:${scoreColor}">${indicatorScore}</strong> — ${scoreLabel}
+      </div>
+    </div>
+
+    <div class="opp-footer">
+      <span style="font-size:11px;color:var(--text2)">Click for full details →</span>
+      <span style="font-size:11px;color:var(--text2)">Historical: +${histReturn.toFixed(1)}% in ${histDays}d</span>
+    </div>
+  </div>`;
+}
+
+function renderDrawdown() {
+  const dd = state.drawdown || {};
+  const el = document.getElementById('tab-drawdown');
+  const entries = Object.entries(dd).sort((a,b) => b[1].drawdown_pct - a[1].drawdown_pct);
+
+  const rows = entries.map(([sym, d]) => {
+    const barW = Math.min(d.drawdown_pct / 50 * 100, 100);
+    return `<tr class="clickable" onclick="openDetail('${sym}', 'drawdown')">
+      <td><strong>${sym.replace('.NS','').replace('.BO','')}</strong>${exTag(sym)}${idxTag(sym)}</td>
+      <td>₹${d.current_price.toFixed(2)}</td>
+      <td>₹${d.all_time_high.toFixed(2)}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span style="color:var(--red);font-weight:600">${d.drawdown_pct.toFixed(1)}%</span>
+          <div class="bar-bg" style="flex:1;width:80px"><div class="bar-fill" style="width:${barW}%;background:${d.drawdown_pct > 30 ? 'var(--red)' : 'var(--orange)'}"></div></div>
+        </div>
+      </td>
+      <td>${d.ath_date}</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="filters">
+      <input type="text" id="ddSearch" placeholder="Search symbol..." oninput="filterDrawdown()">
+      <select id="ddIndex" onchange="filterDrawdown()">
+        <option value="">All Indices</option>
+        <option value="NIFTY 50">NIFTY 50</option>
+        <option value="NIFTY Next 50">NIFTY Next 50</option>
+        <option value="NIFTY Midcap 100">NIFTY Midcap 100</option>
+        <option value="NIFTY 500">NIFTY 500</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Symbol</th>
+          <th>Price</th>
+          <th>ATH</th>
+          <th>Drawdown</th>
+          <th>ATH Date</th>
+        </tr></thead>
+        <tbody id="ddBody">${rows}</tbody>
+      </table>
+    </div>`;
+  window._ddData = entries;
+}
+
+function filterDrawdown() {
+  const q = (document.getElementById('ddSearch')?.value || '').toLowerCase();
+  const idxFilter = document.getElementById('ddIndex')?.value || '';
+  const filtered = window._ddData.filter(([sym]) => {
+    if (!sym.toLowerCase().includes(q)) return false;
+    if (idxFilter && getIndex(sym) !== idxFilter) return false;
+    return true;
+  });
+  document.getElementById('ddBody').innerHTML = filtered.map(([sym, d]) => {
+    const barW = Math.min(d.drawdown_pct / 50 * 100, 100);
+    return `<tr class="clickable" onclick="openDetail('${sym}', 'drawdown')">
+      <td><strong>${sym.replace('.NS','').replace('.BO','')}</strong>${exTag(sym)}${idxTag(sym)}</td>
+      <td>₹${d.current_price.toFixed(2)}</td>
+      <td>₹${d.all_time_high.toFixed(2)}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span style="color:var(--red);font-weight:600">${d.drawdown_pct.toFixed(1)}%</span>
+          <div class="bar-bg" style="flex:1;width:80px"><div class="bar-fill" style="width:${barW}%;background:${d.drawdown_pct > 30 ? 'var(--red)' : 'var(--orange)'}"></div></div>
+        </div>
+      </td>
+      <td>${d.ath_date}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderMoves() {
+  const moves = state.moves || {};
+  const el = document.getElementById('tab-moves');
+  const entries = Object.entries(moves)
+    .map(([sym, mvs]) => ({ sym, maxReturn: Math.max(...mvs.map(m => m.return_pct)), moves: mvs }))
+    .sort((a,b) => b.maxReturn - a.maxReturn);
+
+  const rows = entries.map(({sym, maxReturn, moves: mvs}) => {
+    const best = mvs.reduce((a,b) => a.return_pct > b.return_pct ? a : b);
+    return `<tr class="clickable" onclick="openDetail('${sym}', 'moves')">
+      <td><strong>${sym.replace('.NS','').replace('.BO','')}</strong>${exTag(sym)}${idxTag(sym)}</td>
+      <td>₹${best.entry_price.toFixed(2)}</td>
+      <td style="color:var(--green);font-weight:600">+${maxReturn.toFixed(1)}%</td>
+      <td>${best.exit_date}</td>
+      <td>${best.holding_days}d</td>
+      <td>${mvs.length}</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = rows.length ? `<div class="table-wrap"><table>
+    <thead><tr><th>Symbol</th><th>Entry Price</th><th>Best Return</th><th>Exit Date</th><th>Holding</th><th>Moves</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>` : '<div class="no-data">No moves detected.</div>';
+}
+
+function renderIndicators() {
+  const ind = state.indicators || {};
+  const el = document.getElementById('tab-indicators');
+  const entries = Object.entries(ind);
+
+  if (!entries.length) { el.innerHTML = '<div class="no-data">No indicator snapshots available.</div>'; return; }
+
+  const rows = entries.map(([key, snap]) => {
+    const tf1d = snap.timeframes?.['1d']?.standard || {};
+    const pa = snap.timeframes?.['1d']?.price_action || {};
+    const rsi = tf1d.rsi_14;
+    const rsiClass = rsi < 35 ? 'tag-green' : rsi > 65 ? 'tag-red' : 'tag-orange';
+    const macd = tf1d.macd_cross === 'bullish' ? 'tag-green' : tf1d.macd_cross === 'bearish' ? 'tag-red' : 'tag-orange';
+    return `<tr class="clickable" onclick="openDetail('${snap.symbol}', 'indicators')">
+      <td><strong>${snap.symbol.replace('.NS','').replace('.BO','')}</strong>${exTag(snap.symbol)}${idxTag(snap.symbol)}</td>
+      <td><span class="tag ${rsiClass}">${rsi != null ? rsi.toFixed(1) : '—'}</span></td>
+      <td><span class="tag ${macd}">${(tf1d.macd_cross || 'none')}</span></td>
+      <td>${pa.above_ema_20 ? '<span class="tag tag-green">Above</span>' : '<span class="tag tag-red">Below</span>'}</td>
+      <td>${pa.above_ema_50 ? '<span class="tag tag-green">Above</span>' : '<span class="tag tag-red">Below</span>'}</td>
+      <td style="color:${snap.move?.return_pct > 0 ? 'var(--green)' : 'var(--red)'}">${snap.move?.return_pct?.toFixed(1)}%</td>
+      <td>${snap.move?.holding_days || '—'}d</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>Symbol</th><th>RSI(14)</th><th>MACD</th><th>EMA20</th><th>EMA50</th><th>Move Return</th><th>Holding</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
+}
+
+/* ---------- Detail Panel ---------- */
+function setupDetailPanel() {
+  document.getElementById('detailClose').onclick = closeDetail;
+  document.getElementById('detailOverlay').onclick = closeDetail;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetail(); });
+}
+
+function closeDetail() {
+  document.getElementById('detailOverlay').classList.remove('open');
+  document.getElementById('detailPanel').classList.remove('open');
+}
+
+function openDetail(symbol, source) {
+  const dd = state.drawdown?.[symbol];
+  const mvs = state.moves?.[symbol] || [];
+  const indKeys = state.dashboard?.stocks?.[symbol]?.indicator_keys || [];
+  const opp = state.opportunities?.find(o => o.symbol === symbol);
+  const exchange = symbol.includes('.BO') ? 'BSE' : 'NSE';
+  const indexName = getIndex(symbol);
+
+  let html = `
+    <div class="detail-symbol">${symbol.replace('.NS','').replace('.BO','')}</div>
+    <div class="detail-exchange">${exchange} · ${symbol} · ${indexName}</div>
+    <div class="detail-grid">
+      ${dd ? `
+        <div class="detail-stat"><div class="stat-label">Current Price</div><div class="stat-value">₹${dd.current_price.toFixed(2)}</div></div>
+        <div class="detail-stat"><div class="stat-label">All-Time High</div><div class="stat-value">₹${dd.all_time_high.toFixed(2)}</div></div>
+        <div class="detail-stat"><div class="stat-label">Drawdown</div><div class="stat-value" style="color:var(--red)">-${dd.drawdown_pct.toFixed(1)}%</div></div>
+        <div class="detail-stat"><div class="stat-label">ATH Date</div><div class="stat-value">${dd.ath_date}</div></div>
+      ` : '<div class="detail-stat"><div class="stat-label">No drawdown data</div></div>'}
+    </div>`;
+
+  if (opp) {
+    html += `<div class="section-title">Opportunity Score</div>
+      <div class="detail-grid">
+        <div class="detail-stat"><div class="stat-label">Target Return</div><div class="stat-value" style="color:var(--green)">+${opp.target_return_estimate.toFixed(1)}%</div></div>
+        <div class="detail-stat"><div class="stat-label">Target Price</div><div class="stat-value">₹${opp.estimated_target_price.toFixed(2)}</div></div>
+        <div class="detail-stat"><div class="stat-label">Historical Return</div><div class="stat-value" style="color:var(--green)">+${opp.historical_return.toFixed(1)}%</div></div>
+        <div class="detail-stat"><div class="stat-label">Historical Holding</div><div class="stat-value">${opp.historical_holding_days} days</div></div>
+      </div>`;
+  }
+
+  if (mvs.length) {
+    html += `<div class="section-title">Recent Moves (${mvs.length})</div><div class="table-wrap"><table>
+      <thead><tr><th>Entry</th><th>Exit</th><th>Entry Price</th><th>Exit Price</th><th>Return</th><th>Days</th></tr></thead>
+      <tbody>${mvs.map(m => `<tr>
+        <td>${m.entry_date}</td><td>${m.exit_date}</td>
+        <td>₹${m.entry_price.toFixed(2)}</td><td>₹${m.exit_price.toFixed(2)}</td>
+        <td style="color:var(--green);font-weight:600">+${m.return_pct.toFixed(1)}%</td><td>${m.holding_days}d</td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
+  }
+
+  // Indicator data for this symbol
+  const snapKeys = indKeys.length ? indKeys : Object.keys(state.indicators || {}).filter(k => k.startsWith(symbol));
+  if (snapKeys.length) {
+    const snap = state.indicators?.[snapKeys[0]];
+    if (snap?.timeframes) {
+      html += `<div class="section-title">Indicators (1D Timeframe)</div>`;
+      const tf1d = snap.timeframes['1d'] || snap.timeframes[Object.keys(snap.timeframes)[0]];
+      if (tf1d) {
+        if (tf1d.standard) {
+          const s = tf1d.standard;
+          html += `<div class="indicator-group">
+            <h4>Standard Indicators</h4>
+            <div class="indicator-grid">
+              ${renderKV('RSI(14)', s.rsi_14?.toFixed(1))}
+              ${renderKV('MACD', s.macd_line?.toFixed(2))}
+              ${renderKV('Signal', s.macd_signal?.toFixed(2))}
+              ${renderKV('Histogram', s.macd_histogram?.toFixed(2))}
+              ${renderKV('MACD Cross', s.macd_cross)}
+              ${renderKV('BB Upper', s.bb_upper?.toFixed(2))}
+              ${renderKV('BB Middle', s.bb_middle?.toFixed(2))}
+              ${renderKV('BB Lower', s.bb_lower?.toFixed(2))}
+              ${renderKV('BB Width', s.bb_width?.toFixed(2))}
+              ${renderKV('OBV Trend', s.obv_trend)}
+              ${renderKV('Ichimoku Signal', s.ichimoku_signal)}
+              ${renderKV('ATR(14)', s.atr_14?.toFixed(2))}
+              ${renderKV('EMA 9/20', s.ema_9_20_cross)}
+            </div>
+          </div>`;
+        }
+        if (tf1d.price_action) {
+          const p = tf1d.price_action;
+          html += `<div class="indicator-group">
+            <h4>Price Action</h4>
+            <div class="indicator-grid">
+              ${renderKV('Trend Slope 20', p.trend_slope_20?.toFixed(3))}
+              ${renderKV('Trend Slope 50', p.trend_slope_50?.toFixed(3))}
+              ${renderKV('Range 20D', p.range_20d?.toFixed(2))}
+              ${renderKV('Range Expansion', p.range_expansion?.toFixed(2))}
+              ${renderKV('Support', p.nearest_support ? '₹'+p.nearest_support.toFixed(2) : '—')}
+              ${renderKV('Resistance', p.nearest_resistance ? '₹'+p.nearest_resistance.toFixed(2) : '—')}
+              ${renderKV('Above EMA20', p.above_ema_20 ? '✓' : '✗')}
+              ${renderKV('Above EMA50', p.above_ema_50 ? '✓' : '✗')}
+              ${renderKV('EMA Cross', p.ema_cross)}
+              ${renderKV('Volume Spike', p.volume_spike?.toFixed(2))}
+            </div>
+          </div>`;
+        }
+        if (tf1d.vcp) {
+          const v = tf1d.vcp;
+          html += `<div class="indicator-group">
+            <h4>VCP (Volatility Contraction)</h4>
+            <div class="indicator-grid">
+              ${renderKV('Contraction Count', v.contraction_count)}
+              ${renderKV('Width Reduction', v.width_reduction_pct?.toFixed(1)+'%')}
+              ${renderKV('Vol. Compression', v.volatility_compression_ratio?.toFixed(3))}
+              ${renderKV('Tightness Ratio', v.tightness_ratio?.toFixed(3))}
+              ${renderKV('VCP Stage', v.vcp_stage)}
+            </div>
+          </div>`;
+        }
+        if (tf1d.candlestick) {
+          const c = tf1d.candlestick;
+          html += `<div class="indicator-group">
+            <h4>Candlestick Patterns</h4>
+            <div style="margin-bottom:6px">
+              ${c.bias ? `<span class="tag tag-${c.bias === 'bullish' ? 'green' : c.bias === 'bearish' ? 'red' : 'orange'}">Bias: ${c.bias}</span>` : ''}
+              <span class="tag tag-green">${c.bullish_patterns || 0} bullish</span>
+              <span class="tag tag-red">${c.bearish_patterns || 0} bearish</span>
+              <span class="tag tag-orange">${c.total_patterns || 0} total</span>
+            </div>
+            ${(c.patterns_found || []).slice(-3).map(d => `
+              <div style="font-size:12px;margin-bottom:4px"><span style="color:var(--text2)">${d.date}</span>: ${d.patterns.map(p => `<span class="pattern-tag tag-${p.direction === 'bullish' ? 'green' : p.direction === 'bearish' ? 'red' : 'orange'}">${p.pattern}</span>`).join(' ')}</div>
+            `).join('')}
+          </div>`;
+        }
+        if (tf1d.smc) {
+          const smc = tf1d.smc;
+          html += `<div class="indicator-group">
+            <h4>SMC (Smart Money Concepts)</h4>
+            <div class="indicator-grid">
+              ${renderKV('Order Blocks', (smc.order_blocks||[]).length)}
+              ${renderKV('FVG', (smc.fair_value_gaps||[]).length)}
+              ${renderKV('Liq Sweep High', smc.liquidity_sweep_high?.toFixed(1)+'%')}
+              ${renderKV('Liq Sweep Low', smc.liquidity_sweep_low?.toFixed(1)+'%')}
+              ${renderKV('Swept High', smc.swept_high ? '✓' : '✗')}
+              ${renderKV('Swept Low', smc.swept_low ? '✓' : '✗')}
+            </div>
+          </div>`;
+        }
+        if (tf1d.supply_demand) {
+          const sd = tf1d.supply_demand;
+          html += `<div class="indicator-group">
+            <h4>Supply & Demand</h4>
+            <div class="indicator-grid">
+              ${renderKV('Demand Zones', (sd.demand_zones||[]).length)}
+              ${renderKV('Supply Zones', (sd.supply_zones||[]).length)}
+              ${renderKV('CVD', sd.cvd?.toLocaleString())}
+              ${renderKV('CVD Trend', sd.cvd_trend)}
+              ${renderKV('Buy/Sell 5D', sd.buy_sell_ratio_5d?.toFixed(2))}
+              ${renderKV('Absorption', sd.absorption_ratio?.toFixed(3))}
+            </div>
+          </div>`;
+        }
+        if (tf1d.gann) {
+          const g = tf1d.gann;
+          html += `<div class="indicator-group">
+            <h4>Gann Analysis</h4>
+            <div class="indicator-grid">
+              ${renderKV('Angle', g.gann_angle_deg?.toFixed(1)+'°')}
+              ${renderKV('Angle Type', g.gann_angle_type)}
+              ${renderKV('Pivots', g.pivot_count)}
+              ${renderKV('Time Cycle', g.time_cycle)}
+              ${renderKV('Nearby Levels', (g.nearby_gann_levels||[]).slice(0,3).map(l => '₹'+l.toFixed(2)).join(', '))}
+            </div>
+          </div>`;
+        }
+      }
+      // Timeframe selector
+      const tfs = Object.keys(snap.timeframes);
+      if (tfs.length > 1) {
+        html += `<div class="section-title">All Timeframes</div><div style="font-size:12px;color:var(--text2)">${tfs.join(' · ')}</div>`;
+      }
+    }
+  }
+
+  if (!dd && !mvs.length && !snapKeys.length && !opp) {
+    html += '<div class="no-data">No data available for this symbol.</div>';
+  }
+
+  document.getElementById('detailContent').innerHTML = html;
+  document.getElementById('detailOverlay').classList.add('open');
+  document.getElementById('detailPanel').classList.add('open');
+}
+
+function renderKV(k, v) {
+  if (v == null) return '';
+  return `<div class="indicator-item"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+}
+
+/* ---------- Tabs ---------- */
+function setupTabs() {
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.tab).classList.add('active');
+    });
+  });
+}
+
+loadAll();
+</script>
+</body>
+</html>
